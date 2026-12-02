@@ -2,11 +2,18 @@
 Test rendering of templates for configuration and header files
 """
 import astropy.units as u
+import os
 import pytest
 
 import pydrad.configure
 
 from pydrad.configure.util import get_clean_hydrad
+
+
+def _configuration_kwargs(**kwargs):
+    if compiler := os.environ.get('CXX'):
+        kwargs['compiler'] = compiler
+    return kwargs
 
 
 def pytest_addoption(parser):
@@ -115,14 +122,20 @@ def get_configuration_dict():
 
 @pytest.fixture
 def configuration():
-    return pydrad.configure.Configure(get_configuration_dict(), freeze_date=True)
+    return pydrad.configure.Configure(
+        get_configuration_dict(),
+        **_configuration_kwargs(freeze_date=True)
+    )
 
 
 @pytest.fixture(scope='session')
 def hydrad(tmpdir_factory, hydrad_clean):
     # NOTE: purposefully reconstructing the configuration here, rather than using the fixture
     # above in order to keep configuration at the function scope level
-    configuration = pydrad.configure.Configure(get_configuration_dict(), freeze_date=True)
+    configuration = pydrad.configure.Configure(
+        get_configuration_dict(),
+        **_configuration_kwargs(freeze_date=True)
+    )
     # Run a HYDRAD simulation for the given configuration and return the path to the directory
     # containing the results.
     hydrad_tmp = tmpdir_factory.mktemp('hydrad_tmp')
