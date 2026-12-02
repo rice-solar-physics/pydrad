@@ -123,7 +123,7 @@ def read_amr_file(filename):
         after=len(columns)-1,
         axis='columns'
     )
-    table.rename(columns={i:name for i, name in enumerate(columns)}, inplace=True)
+    table = table.rename(columns={i:name for i, name in enumerate(columns)})
     table = astropy.table.QTable.from_pandas(table, units=units)
     return table
 
