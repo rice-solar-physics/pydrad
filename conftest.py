@@ -1,9 +1,8 @@
 """
 Test rendering of templates for configuration and header files
 """
-import os
-
 import astropy.units as u
+import os
 import pytest
 
 import pydrad.configure
