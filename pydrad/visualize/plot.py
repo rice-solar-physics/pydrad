@@ -231,7 +231,7 @@ def _setup_figure(profile, limits, **kwargs):
     axes[1, 0].set_ylim(limits.get('pressure', (0.1, 1e2)))
     axes[1, 0].set_yscale('log')
     axes[1, 1].set_ylim(limits.get('velocity', (-1e2, 1e2)))
-    axes[1, 1].set_xlim(profile.coordinate[[0, -1]].to(u.Mm).value)
+    axes[1, 1].set_xlim(limits.get('coordinate',profile.coordinate[[0, -1]].to_value('Mm')))
     # Labels
     axes[0, 0].set_ylabel(r'$T$ [MK]')
     axes[0, 1].set_ylabel(r'$n$ [cm$^{-3}$]')
