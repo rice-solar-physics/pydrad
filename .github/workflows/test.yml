@@ -17,6 +17,11 @@ jobs:
       toxdeps: tox-pypi-filter
       envs: |
         - macos: py312
+          libraries:
+            brew:
+              - gcc
+          setenv:
+            CXX: g++-16
         - windows: py312
         - linux: py311
         - linux: py312
