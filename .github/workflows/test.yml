@@ -20,7 +20,7 @@ jobs:
           libraries:
             brew:
               - gcc
-          setenv:
+          setenv: |
             CXX: g++-16
         - windows: py312
         - linux: py311
