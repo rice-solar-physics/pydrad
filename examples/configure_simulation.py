@@ -129,6 +129,10 @@ c = Configure(config_dict)
 #################################################################
 # We can preview some of the different configuration files that setup the
 # HYDRAD simulation. This is often useful for debugging.
+# To check for misplaced parameters and missing radiative losses without
+# compiling, call ``validate()``. It warns without changing the configuration.
+# ``setup_simulation()`` also runs this check before copying any files.
+c.validate()
 print(c.initial_conditions_header)
 print(c.initial_conditions_cfg)
 print(c.hydrad_header)
@@ -150,6 +154,12 @@ get_clean_hydrad(hydrad_clean, from_github=True)
 # aforementioned configuration files and run the hydrostatic solver which
 # will provide the initial conditions for the actual simulation.
 c.setup_simulation(tmpdir / 'test-run', hydrad_clean)
+
+#################################################################
+# To build on another machine, pass ``compile_hydrad=False`` to
+# ``setup_simulation()``. The initial conditions are still computed locally.
+# After moving the simulation directory, run ``build_script.bat`` from
+# ``HYDRAD/build_scripts`` to build ``HYDRAD.exe`` there.
 
 #################################################################
 # To avoid having to repeatedly setup the configuration dictionary,

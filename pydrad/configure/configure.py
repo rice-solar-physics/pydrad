@@ -11,13 +11,33 @@ import pathlib
 import shutil
 import stat
 import tempfile
+import warnings
 
+from functools import cache
 from jinja2 import ChoiceLoader, DictLoader, Environment, PackageLoader
 
 from pydrad.configure import filters
+from pydrad.configure.data import get_defaults
 from pydrad.configure.util import get_equilibrium_heating_rate, run_shell_command
 
 __all__ = ['Configure']
+
+
+@cache
+def _parameter_sections():
+    # Supplement the packaged defaults with optional parameters. Unknown
+    # parameters are allowed because callers can provide their own templates.
+    defaults = get_defaults()
+    optional = {
+        'general': ('force_symmetry', 'grid_cells_per_thread', 'initial_amr_file',
+                    'open_field', 'poly_fit_gravity', 'poly_fit_magnetic_field', 'use_openmp'),
+        'grid': ('minimum_cells',),
+        'heating': (),
+        'initial_conditions': (),
+        'radiation': ('lookup_table', 'minimum_density_limit'),
+        'solver': ('cutoff_temperature_fraction', 'relative_viscous_timescale'),
+    }
+    return {key: section for section, keys in optional.items() for key in (*defaults[section], *keys)}
 
 
 class Configure:
@@ -76,14 +96,40 @@ class Configure:
         """
         asdf.AsdfFile(self.config).write_to(filename)
 
+    def validate(self):
+        """
+        Warn about misplaced simulation parameters and undefined radiative losses.
+
+        This checks the current configuration without changing it. Custom
+        parameters and metadata are allowed. Required values and units are
+        checked separately when rendering the templates.
+        """
+        sections = _parameter_sections()
+        for section in sorted(set(sections.values())):
+            for key in self.config.get(section, {}):
+                expected = sections.get(key)
+                if expected and expected != section:
+                    warnings.warn(f'{section}.{key} is ignored by the standard templates. '
+                                  f'Set {expected}.{key} instead.', stacklevel=2)
+
+        radiation = self.config.get('radiation', {})
+        if not (radiation.get('use_power_law_radiative_losses')
+                or len(radiation.get('elements_equilibrium', []))
+                or len(radiation.get('elements_nonequilibrium', []))):
+            warnings.warn('No radiative losses configured. Enable use_power_law_radiative_losses '
+                          'or specify elements_equilibrium or elements_nonequilibrium in radiation.',
+                          stacklevel=2)
+
     def setup_simulation(self,
                          output_path,
                          base_path,
                          run_initial_conditions=True,
                          overwrite=False,
+                         compile_hydrad=True,
                          **kwargs):
         """
-        Setup a HYDRAD simulation with desired outputs from a clean copy
+        Check the configuration with ``validate()`` and set up a HYDRAD simulation
+        from a clean copy.
 
         Parameters
         ----------
@@ -96,7 +142,13 @@ class Configure:
         overwrite : `bool`
             If True, overwrite an existing HYDRAD instance at ``output_path``
             if it exists.
+        compile_hydrad : `bool`
+            If False, write the HYDRAD configuration and build script without
+            compiling ``HYDRAD.exe``. This does not affect the initial conditions
+            step. To skip both builds, also set ``run_initial_conditions=False``
+            and provide the background heating parameters explicitly.
         """
+        self.validate()
         with tempfile.TemporaryDirectory() as tmpdir:
             # NOTE: this is all done in a temp directory and then copied over
             # so that if something fails, all the files are cleaned up
@@ -104,7 +156,7 @@ class Configure:
             if run_initial_conditions:
                 execute = kwargs.get('execute', True)
                 self.setup_initial_conditions(tmpdir, execute=execute)
-            self.setup_hydrad(tmpdir)
+            self.setup_hydrad(tmpdir, compile_hydrad=compile_hydrad)
             self.save_config(os.path.join(tmpdir, 'pydrad_config.asdf'))
             shutil.copytree(tmpdir, output_path, dirs_exist_ok=overwrite)
 
@@ -154,14 +206,16 @@ class Configure:
             if self.config['heating']['background'].get('use_initial_conditions', False):
                 self.equilibrium_heating_rate = get_equilibrium_heating_rate(root_dir)
 
-    def setup_hydrad(self, root_dir):
+    def setup_hydrad(self, root_dir, compile_hydrad=True):
         """
-        Compile HYDRAD code with appropriate header and config files
+        Write the HYDRAD input files and optionally compile the code
 
         Parameters
         -----------
         root_dir : `str`
             Path to new HYDRAD copy
+        compile_hydrad : `bool`
+            If True (default), run the generated build script.
         """
         root_dir = pathlib.Path(root_dir)
         build_script_filename = pathlib.Path('HYDRAD') / 'build_scripts' / 'build_script.bat'
@@ -188,7 +242,8 @@ class Configure:
                 f.write(filestring)
         # NOTE: make sure we have needed permissions to run compile script
         os.chmod(root_dir / build_script_filename, mode=stat.S_IRWXU)
-        run_shell_command(root_dir / build_script_filename)
+        if compile_hydrad:
+            run_shell_command(root_dir / build_script_filename)
         (root_dir / 'Results').mkdir(parents=True, exist_ok=True)
 
     @property
